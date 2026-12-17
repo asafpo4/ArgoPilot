@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
+from clock import SystemClock
 from fakes import DROP, FakeClock, provider_body
 
 START = datetime(2026, 11, 16, 9, 30, tzinfo=timezone.utc)
@@ -43,6 +44,31 @@ async def test_fake_clock_never_goes_backwards() -> None:
         clock.advance(-1)
     with pytest.raises(ValueError):
         await clock.sleep(-1)
+
+
+def test_system_clock_now_is_utc_and_timezone_aware() -> None:
+    before = datetime.now(timezone.utc)
+    now = SystemClock().now()
+    after = datetime.now(timezone.utc)
+    assert now.utcoffset() == timedelta(0)
+    assert before <= now <= after
+
+
+def test_system_clock_monotonic_never_goes_back() -> None:
+    clock = SystemClock()
+    first = clock.monotonic()
+    second = clock.monotonic()
+    assert isinstance(first, float)
+    assert second >= first
+
+
+@pytest.mark.anyio
+async def test_system_clock_sleep_waits_and_returns_none() -> None:
+    clock = SystemClock()
+    before = clock.monotonic()
+    result = await clock.sleep(0.01)
+    assert result is None
+    assert clock.monotonic() - before >= 0.01
 
 
 def test_provider_body_has_seven_rows_starting_at_the_given_date_in_the_given_zone() -> None:

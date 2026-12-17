@@ -6,6 +6,7 @@ import traceback
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 import config
 from config import ConfigError, Settings, load_settings
@@ -254,3 +255,34 @@ def test_env_example_loads_with_the_documented_defaults(tmp_path: Path) -> None:
     assert settings.STALE_MAX_AGE_SECONDS == 86400
     assert settings.COOLDOWN_SECONDS == 30
     assert settings.CACHE_MAX_CELLS == 2000
+
+
+def test_the_same_problem_twice_is_named_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    # pydantic can report two errors with the same variable and rule; the message names them once.
+    def settings_with_a_repeated_error(**_: object) -> Settings:
+        raise ValidationError.from_exception_data(
+            "Settings",
+            [
+                {"type": "missing", "loc": (URL,), "input": {}},
+                {"type": "missing", "loc": (URL,), "input": {}},
+                {"type": "less_than_equal", "loc": (RETRIES,), "input": 9, "ctx": {"le": 5}},
+            ],
+        )
+
+    monkeypatch.setattr(config, "Settings", settings_with_a_repeated_error)
+    with pytest.raises(ConfigError) as caught:
+        load_settings(NO_FILE)
+    assert str(caught.value) == (
+        f"Invalid settings: {URL}: required; {RETRIES}: {config.RULES[RETRIES]}"
+    )
+
+
+def test_a_url_that_urlsplit_cannot_parse_is_rejected_without_its_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bad = "http://[::1-SECRET-MARKER/x"  # an unclosed IPv6 bracket makes urlsplit raise ValueError
+    with pytest.raises(ConfigError) as info:
+        load(monkeypatch, {URL: bad})
+    assert str(info.value) == f"Invalid settings: {URL}: {config.RULES[URL]}"
+    assert "SECRET-MARKER" not in str(info.value)
+    assert chain(info.value) == [info.value]

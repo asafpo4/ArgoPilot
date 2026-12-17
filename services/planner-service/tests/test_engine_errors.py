@@ -72,3 +72,11 @@ def test_huge_area_gives_non_finite_result():
     # Finite input, but litres and flow overflow to infinity: never a plan with Infinity in it.
     with pytest.raises(ValueError):
         plan(replace(PLOT, area_m2=1e308), rows((6.0, 0.0)))
+
+
+def test_flow_overflow_gives_non_finite_result():
+    # area / (row x emitter spacing) overflows, so the plot flow is infinite before any day is.
+    plot = replace(PLOT, area_m2=1e308, row_spacing_m=0.1, emitter_spacing_m=0.1)
+    with pytest.raises(ValueError) as caught:
+        plan(plot, rows((6.0, 0.0)))
+    assert str(caught.value) == "result is not finite"

@@ -2,9 +2,13 @@ import logging
 
 import httpx
 import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
 from api_support import FakeWorld, assert_problem, plan_url, planner_client
 from fakes import Script
+from errors import UnexpectedErrorMiddleware
 from main import create_app
 
 MARKER = "SECRET-MARKER-9917"
@@ -82,3 +86,42 @@ def test_unexpected_exception_is_500_and_its_message_is_in_neither_body_nor_log(
 def test_create_app_without_settings_does_not_read_them_until_startup() -> None:
     # Importing main builds `app`: that must not need a .env file (a ConfigError belongs to startup).
     assert create_app() is not None
+
+
+def test_http_error_with_an_unknown_status_is_500_unavailable() -> None:
+    # No lifespan runs (no `with`), so no settings are read and no upstream is called.
+    app = create_app()
+
+    @app.get("/teapot")
+    def teapot() -> None:
+        raise HTTPException(status_code=418, detail=MARKER)
+
+    response = TestClient(app, raise_server_exceptions=False).get("/teapot")
+    assert_problem(response, 500, "UNAVAILABLE", FIXED_500)
+    assert "Retry-After" not in response.headers
+    assert MARKER not in response.text
+
+
+@pytest.mark.anyio
+async def test_error_after_the_response_started_is_logged_and_no_second_answer_is_sent(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def starts_then_fails(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise RuntimeError(MARKER)
+
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    middleware = UnexpectedErrorMiddleware(starts_then_fails)
+    with caplog.at_level(logging.ERROR):
+        await middleware({"type": "http"}, receive, send)
+    # Only the start the app already sent: a second start would break the HTTP answer.
+    assert sent == [{"type": "http.response.start", "status": 200, "headers": []}]
+    assert "Unexpected error: RuntimeError" in caplog.text
+    assert MARKER not in caplog.text
