@@ -129,11 +129,14 @@ def test_forecast_stale_true_is_valid():
 
 def test_fewer_rows_than_asked_is_valid():
     forecast = parse_forecast(forecast_days([row(18), row(19)]), 7)
-    assert len(forecast.rows) == 2
+    assert forecast.rows == (
+        WeatherRow(date(2026, 11, 18), 3.0, 0.0),
+        WeatherRow(date(2026, 11, 19), 3.0, 0.0),
+    )
 
 
 def test_one_row_is_valid():
-    assert len(parse_forecast(forecast_days([row(18)]), 1).rows) == 1
+    assert parse_forecast(forecast_days([row(18)]), 1).rows == (WeatherRow(date(2026, 11, 18), 3.0, 0.0),)
 
 
 def test_forecast_dates_may_cross_a_month_boundary():
@@ -141,13 +144,16 @@ def test_forecast_dates_may_cross_a_month_boundary():
         {"date": "2026-11-30", "et0_mm": 1, "rain_mm": 0},
         {"date": "2026-12-01", "et0_mm": 1, "rain_mm": 0},
     ]
-    assert len(parse_forecast(forecast_days(days), 2).rows) == 2
+    assert parse_forecast(forecast_days(days), 2).rows == (
+        WeatherRow(date(2026, 11, 30), 1, 0),
+        WeatherRow(date(2026, 12, 1), 1, 0),
+    )
 
 
 def test_forecast_ignores_extra_fields():
     body = forecast_with(extra=1)
     body["days"][0]["extra"] = "x"
-    assert len(parse_forecast(body, 3).rows) == 3
+    assert parse_forecast(body, 3) == parse_forecast(forecast_with(), 3)
 
 
 # ---- plot failures ----

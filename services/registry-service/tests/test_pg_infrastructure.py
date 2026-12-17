@@ -10,7 +10,7 @@ import pytest
 import sqlalchemy as sa
 
 from config import parse_database_url
-from db import DB_PATH, create_engine_for
+from db import create_engine_for
 from seeding import seed_postgres
 from pg_support import (
     TestEnv,
@@ -156,10 +156,10 @@ def test_pg_schema_contains_demo_data(pg_base_url: str, pg_schema: str) -> None:
 
 
 def test_catalogue_and_demo_rows_match_sqlite_seed(
-    pg_base_url: str, pg_schema: str, tmp_path: Path
+    pg_base_url: str, pg_schema: str, tmp_path: Path, seed_db: Path
 ) -> None:
     copy = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, copy)
+    shutil.copy(seed_db, copy)
     lite = sqlite3.connect(copy)
     try:
         compare_tables(lite, pg_base_url, pg_schema)

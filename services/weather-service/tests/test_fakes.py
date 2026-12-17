@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
+from clock import SystemClock
 from fakes import DROP, FakeClock, provider_body
 
 START = datetime(2026, 11, 16, 9, 30, tzinfo=timezone.utc)
@@ -45,6 +46,31 @@ async def test_fake_clock_never_goes_backwards() -> None:
         await clock.sleep(-1)
 
 
+def test_system_clock_now_is_utc_and_timezone_aware() -> None:
+    before = datetime.now(timezone.utc)
+    now = SystemClock().now()
+    after = datetime.now(timezone.utc)
+    assert now.utcoffset() == timedelta(0)
+    assert before <= now <= after
+
+
+def test_system_clock_monotonic_never_goes_back() -> None:
+    clock = SystemClock()
+    first = clock.monotonic()
+    second = clock.monotonic()
+    assert isinstance(first, float)
+    assert second >= first
+
+
+@pytest.mark.anyio
+async def test_system_clock_sleep_waits_and_returns_none() -> None:
+    clock = SystemClock()
+    before = clock.monotonic()
+    result = await clock.sleep(0.01)
+    assert result is None
+    assert clock.monotonic() - before >= 0.01
+
+
 def test_provider_body_has_seven_rows_starting_at_the_given_date_in_the_given_zone() -> None:
     body = provider_body(date(2026, 11, 16), tz="Asia/Kolkata", utc_offset_seconds=19800)
     assert body["timezone"] == "Asia/Kolkata"
@@ -67,7 +93,9 @@ def test_provider_body_has_seven_rows_starting_at_the_given_date_in_the_given_zo
 
 def test_provider_body_rows_parameter_sets_the_length() -> None:
     body = provider_body(date(2026, 11, 16), rows=8)
-    assert len(body["daily"]["time"]) == 8
+    assert body["daily"]["time"] == [
+        (date(2026, 11, 16) + timedelta(days=i)).isoformat() for i in range(8)
+    ]
     assert len(body["daily"]["et0_fao_evapotranspiration"]) == 8
     assert len(body["daily"]["precipitation_sum"]) == 8
 

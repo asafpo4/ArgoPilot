@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 import db
 from config import SqliteTarget
-from db import DB_PATH, DatabaseUnavailable, IntegrityViolation
+from db import DatabaseUnavailable, IntegrityViolation
 from fakes import FailingResult
 
 
@@ -19,9 +19,9 @@ def open_sqlite(path: Path) -> db.Connection:
 
 
 @pytest.fixture
-def conn(tmp_path: Path) -> Iterator[db.Connection]:
+def conn(tmp_path: Path, seed_db: Path) -> Iterator[db.Connection]:
     test_db = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, test_db)
+    shutil.copy(seed_db, test_db)
     connection = open_sqlite(test_db)
     yield connection
     connection.close()
@@ -55,20 +55,23 @@ def test_integrity_violation_rolls_back_then_raises(conn: db.Connection) -> None
 
 
 def test_busy_database_raises_unavailable_and_logs_once(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, seed_db: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     test_db = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, test_db)
+    shutil.copy(seed_db, test_db)
     lock = sqlite3.connect(test_db)
     lock.execute("BEGIN IMMEDIATE")
     connection = open_sqlite(test_db)
     try:
         connection.execute("PRAGMA busy_timeout = 100")
         with caplog.at_level(logging.WARNING, logger="registry.db"):
-            with pytest.raises(DatabaseUnavailable):
+            with pytest.raises(DatabaseUnavailable) as info:
                 insert_farm(connection)
+        assert str(info.value) == "Database unavailable"
         warnings = [r for r in caplog.records if r.name == "registry.db" and r.levelno == logging.WARNING]
-        assert len(warnings) == 1
+        assert [r.getMessage() for r in warnings] == [
+            "Database unavailable: OperationalError SQLITE_BUSY: database is locked"
+        ]
     finally:
         connection.close()
         lock.rollback()
@@ -76,10 +79,10 @@ def test_busy_database_raises_unavailable_and_logs_once(
 
 
 def test_busy_log_never_contains_sql_parameters(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, seed_db: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     test_db = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, test_db)
+    shutil.copy(seed_db, test_db)
     lock = sqlite3.connect(test_db)
     lock.execute("BEGIN IMMEDIATE")
     connection = open_sqlite(test_db)

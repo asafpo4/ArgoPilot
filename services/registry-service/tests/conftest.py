@@ -1,6 +1,7 @@
 import os
 import shutil
 import sqlite3
+import subprocess
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -17,6 +18,9 @@ from seeding import seed_postgres
 from db import DB_PATH, Connection, create_engine_for, get_db
 from main import app
 
+SEED_SCRIPT = DB_PATH.parent / "seed_registry.sh"
+
+
 def pytest_configure(config: pytest.Config) -> None:
     # Before any fixture runs: the autouse fixture below overwrites DATABASE_URL.
     pg_support.DEVELOPER_DATABASE_URL = pg_support.capture_developer_database_url()
@@ -28,6 +32,17 @@ def isolate_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
     # The path does not exist, so a test that forgets the get_db override cannot touch registry.db.
     missing = DB_PATH.parent / "does-not-exist" / "registry.db"
     monkeypatch.setenv("DATABASE_URL", "sqlite:///" + str(missing))
+
+
+@pytest.fixture(scope="session")
+def seed_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A fresh SQLite file from seed_registry.sh, once per session (and per xdist worker).
+
+    Tests copy this file, never the developer's registry.db, which may hold rows from manual use.
+    """
+    path = tmp_path_factory.mktemp("seed") / "registry.db"
+    subprocess.run(["bash", str(SEED_SCRIPT), str(path)], check=True, capture_output=True)
+    return path
 
 
 def use_database(path: Path) -> None:
@@ -90,10 +105,10 @@ class TestDatabase:
 
 
 @pytest.fixture(params=["sqlite", "postgres"])
-def database(request: pytest.FixtureRequest, tmp_path: Path) -> TestDatabase:
+def database(request: pytest.FixtureRequest, tmp_path: Path, seed_db: Path) -> TestDatabase:
     if request.param == "sqlite":
         test_db = tmp_path / "registry.db"
-        shutil.copy(DB_PATH, test_db)
+        shutil.copy(seed_db, test_db)
         return TestDatabase("sqlite", lambda: sqlite_connection(test_db))
     url = request.getfixturevalue("pg_app_url")
     return TestDatabase("postgres", lambda: postgres_connection(url))
@@ -148,7 +163,7 @@ def break_crops_table(
 ) -> None:
     if request.param == "sqlite":
         test_db = tmp_path / "registry.db"
-        shutil.copy(DB_PATH, test_db)
+        shutil.copy(request.getfixturevalue("seed_db"), test_db)
         drop = sqlite3.connect(test_db)
         drop.execute("DROP TABLE crops")
         drop.commit()
@@ -184,9 +199,9 @@ def raising_broken_schema_client(
 
 
 @pytest.fixture
-def locked_client(tmp_path: Path) -> Iterator[TestClient]:
+def locked_client(tmp_path: Path, seed_db: Path) -> Iterator[TestClient]:
     test_db = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, test_db)
+    shutil.copy(seed_db, test_db)
     lock = sqlite3.connect(test_db)
     lock.execute("BEGIN IMMEDIATE")  # Holds the write lock until the test ends.
 

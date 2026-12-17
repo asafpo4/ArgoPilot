@@ -57,7 +57,7 @@ def s3_client(request: Request) -> Any:
 def storage_unavailable(exc: Exception) -> HTTPException:
     """Log the boto3 error and return the 503 to raise. It is returned, not raised (see db.Connection)."""
     logger.warning("Photo storage unavailable: %s: %s", type(exc).__name__, exc)
-    return HTTPException(status_code=503, detail="Photo storage unavailable")
+    return HTTPException(status_code=503, detail="Photo storage unavailable", headers={"Retry-After": "5"})
 
 
 @router.post("/plots/{plot_id}/photo", status_code=201)

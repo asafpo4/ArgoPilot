@@ -1,0 +1,68 @@
+name: frontend
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/frontend
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Next.js 16 needs Node >= 20.9.0. 26 is the current LTS and the version used locally.
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: services/frontend/package-lock.json
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Install the services' dependencies
+        working-directory: services
+        run: |
+          for service in registry-service weather-service planner-service; do
+            (cd "$service" && uv sync --locked)
+          done
+
+      - name: Check sqlite3 (used by seed_registry.sh)
+        run: sqlite3 --version
+
+      - name: Install the frontend's dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # From here on, Open-Meteo and AWS cannot be reached: the plan must come from the fake.
+      - name: Make Open-Meteo and AWS unreachable
+        run: |
+          printf '%s\n' \
+            '0.0.0.0 api.open-meteo.com' \
+            '0.0.0.0 s3.amazonaws.com' \
+            '0.0.0.0 s3.us-east-1.amazonaws.com' \
+            '0.0.0.0 sts.amazonaws.com' | sudo tee -a /etc/hosts
+          if curl --silent --show-error --max-time 10 https://api.open-meteo.com/v1/forecast; then
+            echo "api.open-meteo.com is still reachable" >&2
+            exit 1
+          fi
+          echo "api.open-meteo.com is unreachable, as intended"
+
+      - name: Run the Playwright test
+        run: npx playwright test
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            services/frontend/playwright-report/
+            services/frontend/test-results/

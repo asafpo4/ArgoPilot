@@ -2,10 +2,11 @@ import logging
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
-from errors import ForecastUnavailable, RequestError
+from errors import ForecastUnavailable, RequestError, UnexpectedErrorMiddleware
 from main import create_app
 
 MARKER = "SECRET-MARKER-task1"
@@ -25,6 +26,14 @@ def client_with_test_routes() -> tuple[FastAPI, TestClient]:
     @app.get("/bad-input")
     def bad_input() -> None:
         raise RequestError([("lat", "must be a number")])
+
+    @app.get("/teapot")
+    def teapot() -> None:
+        raise HTTPException(status_code=418, detail=MARKER)
+
+    @app.get("/typed")
+    def typed(count: int, size: int) -> None:
+        return None
 
     return app, TestClient(app, raise_server_exceptions=False)
 
@@ -75,7 +84,9 @@ def test_unexpected_error_is_not_re_raised_to_the_server() -> None:
         raise RuntimeError(MARKER)
 
     response = TestClient(app).get("/boom")
-    assert response.status_code == 500
+    assert_problem(response, 500, "UNAVAILABLE")
+    assert response.json()["detail"] == "Internal server error"
+    assert MARKER not in response.text
 
 
 def test_forecast_unavailable_is_503_with_retry_after() -> None:
@@ -100,3 +111,48 @@ async def test_async_tests_run_against_the_app() -> None:
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/health")
     assert response.json() == {"status": "ok"}
+
+
+def test_http_error_with_an_unknown_status_is_500_unavailable() -> None:
+    _, client = client_with_test_routes()
+    response = client.get("/teapot")
+    assert_problem(response, 500, "UNAVAILABLE")
+    assert response.json()["detail"] == "Internal server error"
+    assert "Retry-After" not in response.headers
+    assert MARKER not in response.text
+
+
+def test_framework_validation_error_is_422_naming_fields_not_values() -> None:
+    _, client = client_with_test_routes()
+    response = client.get("/typed", params={"count": MARKER})
+    assert_problem(response, 422, "VALIDATION")
+    assert response.json()["detail"] == (
+        "query.count: Input should be a valid integer, unable to parse string as an integer; "
+        "query.size: Field required"
+    )
+    assert MARKER not in response.text
+
+
+@pytest.mark.anyio
+async def test_error_after_the_response_started_is_logged_and_no_second_answer_is_sent(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def starts_then_fails(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise RuntimeError(MARKER)
+
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    middleware = UnexpectedErrorMiddleware(starts_then_fails)
+    with caplog.at_level(logging.ERROR):
+        await middleware({"type": "http"}, receive, send)
+    # Only the start the app already sent: a second start would break the HTTP answer.
+    assert sent == [{"type": "http.response.start", "status": 200, "headers": []}]
+    assert "Unexpected error: RuntimeError" in caplog.text
+    assert MARKER not in caplog.text

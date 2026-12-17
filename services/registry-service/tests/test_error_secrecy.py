@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 import db
 from config import ConfigError, PostgresTarget, SqliteTarget, parse_database_url
-from db import DB_PATH, DatabaseUnavailable, IntegrityViolation
+from db import DatabaseUnavailable, IntegrityViolation
 from fakes import SECRET_PARAM, FailingResult, FakeSAConnection, exception_chain, wrap
 
 # One driver error for each way the layer translates an error.
@@ -36,9 +36,9 @@ def assert_chain_is_clean(exc: BaseException) -> None:
 # Protection: parameters are hidden in SQLAlchemy's own error text (hide_parameters=True).
 
 
-def test_sqlite_engine_hides_parameters_in_error_text(tmp_path: Path) -> None:
+def test_sqlite_engine_hides_parameters_in_error_text(tmp_path: Path, seed_db: Path) -> None:
     copy = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, copy)
+    shutil.copy(seed_db, copy)
     engine = db.create_engine_for(SqliteTarget(copy))
     with engine.connect() as connection:
         with pytest.raises(sa.exc.DBAPIError) as info:
@@ -142,9 +142,9 @@ def test_integrity_violation_message_is_fixed_for_a_postgres_error() -> None:
     assert str(info.value) == "Integrity constraint violated"
 
 
-def test_integrity_violation_message_is_fixed_for_a_sqlite_error(tmp_path: Path) -> None:
+def test_integrity_violation_message_is_fixed_for_a_sqlite_error(tmp_path: Path, seed_db: Path) -> None:
     copy = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, copy)
+    shutil.copy(seed_db, copy)
     conn = db.open_connection(db.create_engine_for(SqliteTarget(copy)))
     try:
         conn.execute("INSERT INTO farms (id, name) VALUES ('d1', 'A')")

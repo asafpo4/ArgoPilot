@@ -9,11 +9,11 @@ from main import app
 
 
 def test_real_sqlite_path_reads_and_writes_a_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, seed_db: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # No get_db override: this goes through get_db -> open_connection.
     copy = tmp_path / "registry.db"
-    shutil.copy(DB_PATH, copy)
+    shutil.copy(seed_db, copy)
     original = DB_PATH.read_bytes()
     monkeypatch.setenv("DATABASE_URL", "sqlite:///" + str(copy))
     assert get_db not in app.dependency_overrides

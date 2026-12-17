@@ -1,0 +1,35 @@
+{
+  "ghsa_id": "GHSA-pf3h-vx9c-26mq",
+  "cve_id": "CVE-2026-480155",
+  "url": "https://api.github.com/advisories/GHSA-pf3h-vx9c-26mq",
+  "html_url": "https://github.com/advisories/GHSA-pf3h-vx9c-26mq",
+  "summary": "psycopg: connection string parameters written to the debug log",
+  "type": "reviewed",
+  "severity": "medium",
+  "identifiers": [
+    {
+      "value": "GHSA-pf3h-vx9c-26mq",
+      "type": "GHSA"
+    },
+    {
+      "value": "CVE-2026-480155",
+      "type": "CVE"
+    }
+  ],
+  "published_at": "2026-10-02T14:11:05Z",
+  "updated_at": "2026-11-20T08:30:41Z",
+  "cvss": {
+    "vector_string": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+    "score": 5.5
+  },
+  "cvss_severities": {
+    "cvss_v3": {
+      "vector_string": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+      "score": 5.5
+    },
+    "cvss_v4": {
+      "vector_string": null,
+      "score": null
+    }
+  }
+}

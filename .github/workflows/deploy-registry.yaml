@@ -81,9 +81,25 @@ jobs:
             sudo systemctl enable weather.service planner.service
             sudo systemctl restart weather.service planner.service
 
-            if ! command -v npm >/dev/null 2>&1; then
+            node_major=$(node --version 2>/dev/null | sed -E 's/^v([0-9]+)\..*/\1/' || true)
+            if [ "$node_major" != 26 ]; then
+              for pkg in npm nodejs; do
+                if dpkg -s "$pkg" >/dev/null 2>&1; then
+                  sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y "$pkg"
+                fi
+              done
+              sudo install -d -m 0755 /etc/apt/keyrings
+              curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo tee /etc/apt/keyrings/nodesource.asc > /dev/null
+              echo "deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_26.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list > /dev/null
               sudo apt-get update
-              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs npm
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
+              hash -r
+            fi
+            node --version
+            npm --version
+            if [ "$(node --version | sed -E 's/^v([0-9]+)\..*/\1/')" != 26 ]; then
+              echo "Node 26 is required, got $(node --version)"
+              exit 1
             fi
 
             cd /home/ubuntu/ArgoPilot/services/frontend

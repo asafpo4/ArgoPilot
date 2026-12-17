@@ -1,0 +1,63 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "url-pattern-match": {
+      "name": "url-pattern-match",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1099002,
+          "name": "url-pattern-match",
+          "dependency": "url-pattern-match",
+          "title": "Regular expression denial of service in route patterns",
+          "url": "https://github.com/advisories/GHSA-p5w3-hx6r-2j9g",
+          "severity": "high",
+          "cwe": ["CWE-1333"],
+          "cvss": {"score": 7.5, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"},
+          "range": "<3.0.4"
+        }
+      ],
+      "effects": ["router-kit"],
+      "range": "<3.0.4",
+      "nodes": ["node_modules/url-pattern-match"],
+      "fixAvailable": true
+    },
+    "router-kit": {
+      "name": "router-kit",
+      "severity": "high",
+      "isDirect": true,
+      "via": ["url-pattern-match"],
+      "effects": [],
+      "range": "2.0.0 - 2.3.1",
+      "nodes": ["node_modules/router-kit"],
+      "fixAvailable": true
+    },
+    "deep-merge-lite": {
+      "name": "deep-merge-lite",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1099003,
+          "name": "deep-merge-lite",
+          "dependency": "deep-merge-lite",
+          "title": "Prototype pollution through __proto__ keys",
+          "url": "https://github.com/advisories/GHSA-4r8c-wq6m-x3fj",
+          "severity": "moderate",
+          "cwe": ["CWE-1321"],
+          "cvss": {"score": 5.3, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N"},
+          "range": "<1.2.0"
+        }
+      ],
+      "effects": [],
+      "range": "<1.2.0",
+      "nodes": ["node_modules/deep-merge-lite"],
+      "fixAvailable": true
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {"info": 0, "low": 0, "moderate": 1, "high": 2, "critical": 0, "total": 3},
+    "dependencies": {"prod": 120, "dev": 210, "optional": 12, "peer": 4, "peerOptional": 0, "total": 345}
+  }
+}

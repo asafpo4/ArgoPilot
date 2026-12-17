@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from problems import assert_problem
+
 
 def test_list_crops_returns_both_seeded_crops(client: TestClient) -> None:
     response = client.get("/v1/crops")
@@ -21,7 +23,7 @@ def test_get_crop_returns_the_requested_crop(client: TestClient) -> None:
 def test_get_unknown_crop_returns_404(client: TestClient) -> None:
     response = client.get("/v1/crops/potato")
 
-    assert response.status_code == 404
+    assert_problem(response, 404, "NOT_FOUND", "Crop not found")
 
 
 def test_list_soils_returns_all_three_soils(client: TestClient) -> None:
@@ -45,7 +47,7 @@ def test_get_soil_returns_the_requested_soil(client: TestClient) -> None:
 def test_get_unknown_soil_returns_404(client: TestClient) -> None:
     response = client.get("/v1/soils/gravel")
 
-    assert response.status_code == 404
+    assert_problem(response, 404, "NOT_FOUND", "Soil not found")
 
 
 def test_list_emitters_returns_all_four_emitters(client: TestClient) -> None:
@@ -70,4 +72,4 @@ def test_get_emitter_returns_the_requested_emitter(client: TestClient) -> None:
 def test_get_unknown_emitter_returns_404(client: TestClient) -> None:
     response = client.get("/v1/emitters/dripnet-pc-9.9")
 
-    assert response.status_code == 404
+    assert_problem(response, 404, "NOT_FOUND", "Emitter not found")

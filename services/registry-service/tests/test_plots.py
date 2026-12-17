@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import plots
+from problems import assert_problem
 
 NORTH_BLOCK = "c8f3d1b0-4d2e-5a1b-8b22-1d6e3f702002"
 EAST_BLOCK = "d9a4e2c1-5e3f-4b6a-9c33-2e7f4a803003"
@@ -164,6 +165,9 @@ def test_create_plot_at_boundary_value_returns_201(client: TestClient, field: st
     response = client.post("/v1/plots", json={**VALID_BODY, field: value})
 
     assert response.status_code == 201
+    body = response.json()
+    assert body == {**VALID_BODY, field: value, "id": body["id"]}
+    assert client.get(f"/v1/plots/{body['id']}").json() == body
 
 
 def test_unknown_farm_returns_404_problem_json(client: TestClient) -> None:
@@ -197,11 +201,13 @@ def test_unknown_catalogue_id_returns_422_problem_json(
 
 
 def test_rejected_request_does_not_add_a_plot(client: TestClient) -> None:
-    client.post("/v1/plots", json={**VALID_BODY, "crop_id": "potato"})
+    rejected = client.post("/v1/plots", json={**VALID_BODY, "crop_id": "potato"})
 
     response = client.get("/v1/plots")
 
-    assert len(response.json()) == 4
+    assert_problem(rejected, 422, "VALIDATION", "Unknown crop")
+    assert response.status_code == 200
+    assert [plot["id"] for plot in response.json()] == [NORTH_BLOCK, EAST_BLOCK, WEST_BLOCK, GREENHOUSE]
 
 
 def test_duplicate_name_on_same_farm_returns_409(client: TestClient) -> None:
@@ -224,6 +230,11 @@ def test_same_name_on_another_farm_returns_201(client: TestClient) -> None:
     response = client.post("/v1/plots", json={**VALID_BODY, "farm_id": EAST_FARM, "name": "North block"})
 
     assert response.status_code == 201
+    body = response.json()
+    assert body == {**VALID_BODY, "farm_id": EAST_FARM, "name": "North block", "id": body["id"]}
+    east_ids = [plot["id"] for plot in client.get("/v1/plots", params={"farm_id": EAST_FARM}).json()]
+    assert body["id"] in east_ids
+    assert client.get(f"/v1/plots/{NORTH_BLOCK}").json()["farm_id"] == DEMO_COOPERATIVE
 
 
 def test_patch_area_returns_full_plot_with_only_area_changed(client: TestClient) -> None:
@@ -334,9 +345,13 @@ def test_patch_name_taken_in_same_farm_returns_409_and_plot_unchanged(client: Te
 
 
 def test_patch_with_own_name_returns_200(client: TestClient) -> None:
+    before = client.get(f"/v1/plots/{NORTH_BLOCK}").json()
+
     response = client.patch(f"/v1/plots/{NORTH_BLOCK}", json={"name": "North block"})
 
     assert response.status_code == 200
+    assert response.json() == before
+    assert client.get(f"/v1/plots/{NORTH_BLOCK}").json() == before
 
 
 def test_patch_farm_moves_plot_to_another_farm(client: TestClient) -> None:
@@ -375,7 +390,7 @@ def test_deleted_plot_returns_404_on_get(client: TestClient) -> None:
 
     response = client.get(f"/v1/plots/{NORTH_BLOCK}")
 
-    assert response.status_code == 404
+    assert_problem(response, 404, "NOT_FOUND", "Plot not found")
 
 
 def test_list_after_delete_has_the_other_three_plots(client: TestClient) -> None:
@@ -387,11 +402,13 @@ def test_list_after_delete_has_the_other_three_plots(client: TestClient) -> None
 
 
 def test_deleting_the_same_plot_twice_returns_404_the_second_time(client: TestClient) -> None:
-    client.delete(f"/v1/plots/{NORTH_BLOCK}")
+    first = client.delete(f"/v1/plots/{NORTH_BLOCK}")
 
     response = client.delete(f"/v1/plots/{NORTH_BLOCK}")
 
-    assert response.status_code == 404
+    assert first.status_code == 204
+    assert first.content == b""
+    assert_problem(response, 404, "NOT_FOUND", "Plot not found")
 
 
 def test_delete_unknown_plot_returns_404_problem_json(client: TestClient) -> None:
@@ -410,6 +427,9 @@ def test_delete_both_plots_of_a_farm_then_the_farm_returns_204(client: TestClien
     response = client.delete(f"/v1/farms/{EAST_FARM}")
 
     assert response.status_code == 204
+    assert response.content == b""
+    assert_problem(client.get(f"/v1/farms/{EAST_FARM}"), 404, "NOT_FOUND", "Farm not found")
+    assert client.get("/v1/plots", params={"farm_id": EAST_FARM}).json() == []
 
 
 NUMBER_FIELDS = ["area_m2", "row_spacing_m", "emitter_spacing_m", "lat", "lon"]

@@ -135,6 +135,7 @@ def test_registry_5xx_is_retried_and_a_later_success_gives_a_plan() -> None:
     world = FakeWorld(plot=plot)
     response = get_plan(world)
     assert response.status_code == 200
+    assert response.json() == SPEC_EXAMPLE
     assert plot.calls == 2
 
 
@@ -160,8 +161,11 @@ def test_an_id_that_cannot_exist_is_404_without_a_registry_call(plot_id: str) ->
 
 def test_an_id_of_64_characters_goes_to_registry() -> None:
     world = FakeWorld()
-    get_plan(world, plot_id="a" * 64)
+    response = get_plan(world, plot_id="a" * 64)
+    assert response.status_code == 200
+    assert response.json() == {**SPEC_EXAMPLE, "plot_id": "a" * 64}
     assert world.plot.calls == 1
+    assert world.plot.requests[0].url.path == "/v1/plots/" + "a" * 64
 
 
 @pytest.mark.parametrize(
@@ -182,7 +186,11 @@ def test_bad_days_is_422_without_an_upstream_call(query: str) -> None:
 
 @pytest.mark.parametrize("query", ["?days=3&other=x", "?other=%FF&days=3"])
 def test_other_parameters_are_ignored(query: str) -> None:
-    assert get_plan(FakeWorld(), query).status_code == 200
+    world = FakeWorld()
+    response = get_plan(world, query)
+    assert response.status_code == 200
+    assert response.json() == SPEC_EXAMPLE
+    assert dict(world.forecast.requests[0].url.params) == {"lat": "31.3", "lon": "34.8", "days": "3"}
 
 
 def test_a_plot_id_with_special_characters_reaches_registry_percent_encoded() -> None:
@@ -197,7 +205,9 @@ def test_a_plot_id_with_special_characters_reaches_registry_percent_encoded() ->
 def test_soil_and_emitter_ids_from_registry_are_percent_encoded_too() -> None:
     plot = Script(lambda request: json_response(plot_body(soil_id="so/il ../x", emitter_id="e?m#1")))
     world = FakeWorld(plot=plot)
-    assert get_plan(world).status_code == 200
+    response = get_plan(world)
+    assert response.status_code == 200
+    assert response.json() == SPEC_EXAMPLE
     assert world.soil.requests[0].url.raw_path == b"/v1/soils/so%2Fil%20..%2Fx"
     assert world.emitter.requests[0].url.raw_path == b"/v1/emitters/e%3Fm%231"
 

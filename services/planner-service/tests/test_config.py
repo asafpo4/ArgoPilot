@@ -6,6 +6,7 @@ import traceback
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 import config
 from config import ConfigError, Settings, load_settings
@@ -240,3 +241,23 @@ def test_env_example_loads_with_the_documented_defaults(tmp_path: Path) -> None:
     assert settings.weather_timeout_seconds == 12
     assert settings.weather_retries == 0
     assert settings.retry_delay_seconds == 0.3
+
+
+def test_the_same_problem_twice_is_named_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    # pydantic can report two errors with the same variable and rule; the message names them once.
+    def settings_with_a_repeated_error(**_: object) -> Settings:
+        raise ValidationError.from_exception_data(
+            "Settings",
+            [
+                {"type": "missing", "loc": ("registry_base_url",), "input": {}},
+                {"type": "missing", "loc": ("registry_base_url",), "input": {}},
+                {"type": "less_than_equal", "loc": ("weather_retries",), "input": 9, "ctx": {"le": 5}},
+            ],
+        )
+
+    monkeypatch.setattr(config, "Settings", settings_with_a_repeated_error)
+    with pytest.raises(ConfigError) as caught:
+        load_settings(NO_FILE)
+    assert str(caught.value) == (
+        "Invalid settings: REGISTRY_BASE_URL: required; WEATHER_RETRIES: " + config.RULES["WEATHER_RETRIES"]
+    )
