@@ -172,6 +172,7 @@ def test_s3_error_on_upload_returns_503_and_keeps_the_stored_photo(
     response = upload(client, NORTH_BLOCK, JPEG, "image/jpeg")
 
     assert_problem(response, 503, "UNAVAILABLE", "Photo storage unavailable")
+    assert response.headers["Retry-After"] == "5"
     assert type(error).__name__ in caplog.text
     s3.error = None
     stored = client.get(f"/v1/plots/{NORTH_BLOCK}/photo")
@@ -188,6 +189,7 @@ def test_s3_error_on_download_returns_503(
     response = client.get(f"/v1/plots/{NORTH_BLOCK}/photo")
 
     assert_problem(response, 503, "UNAVAILABLE", "Photo storage unavailable")
+    assert response.headers["Retry-After"] == "5"
     assert "NoCredentialsError" in caplog.text
 
 
