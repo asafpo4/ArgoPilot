@@ -12,7 +12,7 @@ test("a grower opens North block and sees today's recommendation", async ({ page
   await page.getByRole("link", { name: /^North block\b/ }).click();
 
   await expect(page).toHaveURL(`/plots/${NORTH_BLOCK_ID}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Southern block (must fail)");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("North block");
   await expect(
     page.getByRole("heading", { name: /^(Water for\s*\d+ minutes?|No irrigation today)$/ }),
   ).toBeVisible();
