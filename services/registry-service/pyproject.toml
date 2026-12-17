@@ -23,6 +23,7 @@ addopts = "--disable-socket --allow-hosts=127.0.0.1,localhost,::1"
 [dependency-groups]
 dev = [
     "httpx~=0.28",
+    "moto[s3]>=5.2.7",
     "pytest~=9.2",
     "pytest-cov>=7.1.0",
     "pytest-socket>=0.8.1",
