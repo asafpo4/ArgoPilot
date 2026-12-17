@@ -19,4 +19,14 @@ pythonpath = ["."]
 [dependency-groups]
 dev = [
     "pytest~=9.2",
+    "pytest-cov>=7.1.0",
 ]
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+omit = ["tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 99
