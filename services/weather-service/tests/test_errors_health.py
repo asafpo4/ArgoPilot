@@ -84,7 +84,9 @@ def test_unexpected_error_is_not_re_raised_to_the_server() -> None:
         raise RuntimeError(MARKER)
 
     response = TestClient(app).get("/boom")
-    assert response.status_code == 500
+    assert_problem(response, 500, "UNAVAILABLE")
+    assert response.json()["detail"] == "Internal server error"
+    assert MARKER not in response.text
 
 
 def test_forecast_unavailable_is_503_with_retry_after() -> None:

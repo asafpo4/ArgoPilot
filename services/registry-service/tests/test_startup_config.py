@@ -9,6 +9,7 @@ from config import ConfigError, SqliteTarget
 from main import app
 
 CLOSED_PORT_POSTGRES = "postgresql://postgres:x@127.0.0.1:1/registry"
+SEEDED_CROPS = [{"id": "bell-pepper", "name": "Bell pepper"}, {"id": "tomato", "name": "Tomato"}]
 
 
 def test_startup_stores_parsed_target_on_app_state():
@@ -42,7 +43,9 @@ def test_bad_dot_env_does_not_affect_default_run(client, tmp_path):
     # The real variable beats this file, so the file is never parsed.
     assert config.load_settings(env_file).target == config.parse_database_url(os.environ["DATABASE_URL"])
     with TestClient(app) as second:
-        assert second.get("/v1/crops").status_code == 200
+        response = second.get("/v1/crops")
+    assert response.status_code == 200
+    assert response.json() == SEEDED_CROPS
 
 
 def test_postgres_dot_env_does_not_affect_default_run(client, tmp_path):
@@ -50,7 +53,9 @@ def test_postgres_dot_env_does_not_affect_default_run(client, tmp_path):
     env_file.write_text(f"DATABASE_URL={CLOSED_PORT_POSTGRES}\n")
     assert config.load_settings(env_file).target == config.parse_database_url(os.environ["DATABASE_URL"])
     with TestClient(app) as second:
-        assert second.get("/v1/crops").status_code == 200
+        response = second.get("/v1/crops")
+    assert response.status_code == 200
+    assert response.json() == SEEDED_CROPS
 
 
 # Only meaningful on the SQLite get_db override; PostgreSQL uses the real get_db.

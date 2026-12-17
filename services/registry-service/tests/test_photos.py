@@ -8,6 +8,7 @@ from botocore.exceptions import ClientError, NoCredentialsError
 from fastapi.testclient import TestClient
 
 import photos
+from problems import assert_problem
 
 NORTH_BLOCK = "c8f3d1b0-4d2e-5a1b-8b22-1d6e3f702002"
 DEMO_COOPERATIVE = "b7e2c0a0-3c1d-4f0a-9a11-0c5d2e6f1001"
@@ -143,9 +144,15 @@ def test_invalid_file_returns_422_without_calling_s3(
 
 
 def test_file_of_exactly_5_mb_is_accepted(s3: FakeS3, client: TestClient) -> None:
-    response = upload(client, NORTH_BLOCK, b"x" * photos.MAX_PHOTO_BYTES, "image/webp")
+    data = b"x" * photos.MAX_PHOTO_BYTES
+    response = upload(client, NORTH_BLOCK, data, "image/webp")
 
     assert response.status_code == 201
+    assert response.json() == {"plot_id": NORTH_BLOCK, "key": NORTH_KEY, "content_type": "image/webp"}
+    assert s3.objects[(BUCKET, NORTH_KEY)] == (data, "image/webp")
+    download = client.get(f"/v1/plots/{NORTH_BLOCK}/photo")
+    assert download.content == data
+    assert download.headers["content-type"] == "image/webp"
 
 
 def test_missing_file_field_returns_422(s3: FakeS3, client: TestClient) -> None:
@@ -164,9 +171,7 @@ def test_s3_error_on_upload_returns_503_and_keeps_the_stored_photo(
 
     response = upload(client, NORTH_BLOCK, JPEG, "image/jpeg")
 
-    assert response.status_code == 503
-    assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["code"] == "UNAVAILABLE"
+    assert_problem(response, 503, "UNAVAILABLE", "Photo storage unavailable")
     assert type(error).__name__ in caplog.text
     s3.error = None
     stored = client.get(f"/v1/plots/{NORTH_BLOCK}/photo")
@@ -174,14 +179,16 @@ def test_s3_error_on_upload_returns_503_and_keeps_the_stored_photo(
     assert stored.headers["content-type"] == "image/png"
 
 
-def test_s3_error_on_download_returns_503(s3: FakeS3, client: TestClient) -> None:
+def test_s3_error_on_download_returns_503(
+    s3: FakeS3, client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
     upload(client, NORTH_BLOCK, JPEG, "image/jpeg")
     s3.error = NoCredentialsError()
 
     response = client.get(f"/v1/plots/{NORTH_BLOCK}/photo")
 
-    assert response.status_code == 503
-    assert response.json()["code"] == "UNAVAILABLE"
+    assert_problem(response, 503, "UNAVAILABLE", "Photo storage unavailable")
+    assert "NoCredentialsError" in caplog.text
 
 
 @pytest.mark.parametrize("plot_id", [UNKNOWN_PLOT, "bad%00id"])
@@ -205,5 +212,9 @@ def test_download_for_plot_without_photo_returns_404(s3: FakeS3, client: TestCli
 def test_deleting_a_plot_with_a_photo_still_works(s3: FakeS3, client: TestClient) -> None:
     upload(client, NORTH_BLOCK, JPEG, "image/jpeg")
 
-    assert client.delete(f"/v1/plots/{NORTH_BLOCK}").status_code == 204
-    assert client.get(f"/v1/plots/{NORTH_BLOCK}/photo").status_code == 404
+    deleted = client.delete(f"/v1/plots/{NORTH_BLOCK}")
+
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert_problem(client.get(f"/v1/plots/{NORTH_BLOCK}"), 404, "NOT_FOUND", "Plot not found")
+    assert_problem(client.get(f"/v1/plots/{NORTH_BLOCK}/photo"), 404, "NOT_FOUND", "Plot not found")

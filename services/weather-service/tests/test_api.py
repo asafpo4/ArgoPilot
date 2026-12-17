@@ -73,7 +73,10 @@ def test_a_failing_provider_never_gives_a_full_list_of_made_up_values(handler) -
     with client:
         response = client.get(QUERY)
     assert response.status_code == 503  # nothing stored, so nothing to serve: never zeros or defaults
+    assert response.headers["content-type"].startswith("application/problem+json")
     assert response.headers["Retry-After"] == "30"
+    assert response.json()["code"] == "UNAVAILABLE"
+    assert response.json()["detail"] == "Forecast unavailable"
     assert "days" not in response.json()
 
 

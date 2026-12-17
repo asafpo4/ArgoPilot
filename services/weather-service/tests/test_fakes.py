@@ -93,7 +93,9 @@ def test_provider_body_has_seven_rows_starting_at_the_given_date_in_the_given_zo
 
 def test_provider_body_rows_parameter_sets_the_length() -> None:
     body = provider_body(date(2026, 11, 16), rows=8)
-    assert len(body["daily"]["time"]) == 8
+    assert body["daily"]["time"] == [
+        (date(2026, 11, 16) + timedelta(days=i)).isoformat() for i in range(8)
+    ]
     assert len(body["daily"]["et0_fao_evapotranspiration"]) == 8
     assert len(body["daily"]["precipitation_sum"]) == 8
 

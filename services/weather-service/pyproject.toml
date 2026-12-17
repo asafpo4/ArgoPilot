@@ -16,11 +16,13 @@ package = false
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+addopts = "--disable-socket --allow-hosts=127.0.0.1,localhost,::1"
 
 [dependency-groups]
 dev = [
     "pytest~=9.2",
     "pytest-cov>=7.1.0",
+    "pytest-socket>=0.8.1",
     "pytest-xdist>=3.9.0",
 ]
 

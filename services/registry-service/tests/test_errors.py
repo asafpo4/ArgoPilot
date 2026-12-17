@@ -60,6 +60,7 @@ def test_locked_database_returns_503_with_retry_after(locked_client: TestClient)
     assert response.headers["content-type"] == "application/problem+json"
     assert response.headers["retry-after"] == "5"
     assert response.json()["code"] == "UNAVAILABLE"
+    assert response.json()["detail"] == "Database unavailable"
 
 
 def test_unexpected_error_returns_500_problem_json_without_internal_message(

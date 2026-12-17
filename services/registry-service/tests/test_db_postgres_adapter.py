@@ -72,9 +72,12 @@ def test_failed_rollback_becomes_unavailable(caplog: pytest.LogCaptureFixture) -
 def test_commit_errors_are_translated(caplog: pytest.LogCaptureFixture) -> None:
     conn = db.Connection(FakeSAConnection(commit_error=wrap(psycopg.errors.SerializationFailure())))
     with caplog.at_level(logging.WARNING, logger="registry.db"):
-        with pytest.raises(DatabaseUnavailable):
+        with pytest.raises(DatabaseUnavailable) as info:
             conn.commit()
-    assert len(registry_warnings(caplog)) == 1
+    assert str(info.value) == "Database unavailable"
+    assert [r.getMessage() for r in registry_warnings(caplog)] == [
+        "Database unavailable: SerializationFailure 40001: "
+    ]
 
 
 def test_log_never_contains_sql_parameters(caplog: pytest.LogCaptureFixture) -> None:

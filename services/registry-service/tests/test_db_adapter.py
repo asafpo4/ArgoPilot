@@ -65,10 +65,13 @@ def test_busy_database_raises_unavailable_and_logs_once(
     try:
         connection.execute("PRAGMA busy_timeout = 100")
         with caplog.at_level(logging.WARNING, logger="registry.db"):
-            with pytest.raises(DatabaseUnavailable):
+            with pytest.raises(DatabaseUnavailable) as info:
                 insert_farm(connection)
+        assert str(info.value) == "Database unavailable"
         warnings = [r for r in caplog.records if r.name == "registry.db" and r.levelno == logging.WARNING]
-        assert len(warnings) == 1
+        assert [r.getMessage() for r in warnings] == [
+            "Database unavailable: OperationalError SQLITE_BUSY: database is locked"
+        ]
     finally:
         connection.close()
         lock.rollback()
