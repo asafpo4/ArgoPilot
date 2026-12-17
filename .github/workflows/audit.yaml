@@ -1,0 +1,132 @@
+name: audit
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/frontend
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # npm audit reads package-lock.json and asks the registry: no npm ci needed.
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      # Prove the threshold with reports, so a clean lockfile still tests the gate.
+      - name: Simulate the gate on fixtures
+        working-directory: scripts/audit
+        run: |
+          set +e
+          python3 audit_gate.py fixtures/npm-critical.json
+          critical=$?
+          python3 audit_gate.py fixtures/npm-high.json
+          high=$?
+          set -e
+          echo "critical fixture exit=$critical, high fixture exit=$high"
+          if [ "$critical" -ne 1 ]; then
+            echo "::error::the critical fixture must fail the gate (exit 1), got $critical"
+            exit 1
+          fi
+          if [ "$high" -ne 0 ]; then
+            echo "::error::the high fixture must pass the gate (exit 0), got $high"
+            exit 1
+          fi
+
+      # npm exits non-zero when it finds anything, so its exit code is ignored here.
+      # The gate decides; an npm error report (no network) makes the gate exit 2.
+      - name: Run the gate on the real report
+        run: |
+          npm audit --json > audit-report.json || true
+          python3 ../../scripts/audit/audit_gate.py audit-report.json
+
+      - name: npm audit --audit-level=critical
+        run: npm audit --audit-level=critical
+
+      - name: Upload the audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-audit-report
+          path: services/frontend/audit-report.json
+          if-no-files-found: warn
+
+  python-audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [registry-service, weather-service, planner-service]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # uv audit and its JSON output are preview features: pin the uv whose schema the gate reads.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.6"
+
+      # Prove the threshold with reports, for one service. The severities come from
+      # fixtures/advisories (--advisory-dir), so this step never uses the network.
+      - name: Simulate the gate on fixtures
+        if: matrix.service == 'registry-service'
+        working-directory: scripts/audit
+        run: |
+          expect() {
+            set +e
+            python3 audit_gate.py "fixtures/$2" --advisory-dir fixtures/advisories
+            got=$?
+            set -e
+            echo "$2: exit $got (expected $1)"
+            if [ "$got" -ne "$1" ]; then
+              echo "::error::$2 must make the gate exit $1, got $got"
+              exit 1
+            fi
+          }
+          expect 1 uv-critical-label.json
+          expect 1 uv-critical-cvss.json
+          expect 0 uv-high.json
+
+      # uv audit exits non-zero on any advisory, so its exit code is ignored here.
+      # The gate decides: critical exits 1; a failed severity lookup or a broken report exits 2.
+      - name: Run the gate on the real report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          uv audit --locked --output-format json > uv-audit-report.json || true
+          python3 ../../scripts/audit/audit_gate.py uv-audit-report.json
+
+      - name: Upload the audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.service }}-audit-report
+          path: services/${{ matrix.service }}/uv-audit-report.json
+          if-no-files-found: warn
+
+  gate-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.6"
+
+      - name: Test the audit gate
+        run: uvx --from 'pytest~=9.2' pytest scripts/audit/tests -v

@@ -1,0 +1,35 @@
+{
+  "ghsa_id": "GHSA-wj7m-5qx2-g8fr",
+  "cve_id": "CVE-2026-480142",
+  "url": "https://api.github.com/advisories/GHSA-wj7m-5qx2-g8fr",
+  "html_url": "https://github.com/advisories/GHSA-wj7m-5qx2-g8fr",
+  "summary": "SQLAlchemy: denial of service through deeply nested JSON path expressions",
+  "type": "reviewed",
+  "severity": "high",
+  "identifiers": [
+    {
+      "value": "GHSA-wj7m-5qx2-g8fr",
+      "type": "GHSA"
+    },
+    {
+      "value": "CVE-2026-480142",
+      "type": "CVE"
+    }
+  ],
+  "published_at": "2026-10-02T14:11:05Z",
+  "updated_at": "2026-11-20T08:30:41Z",
+  "cvss": {
+    "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+    "score": 7.5
+  },
+  "cvss_severities": {
+    "cvss_v3": {
+      "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "score": 7.5
+    },
+    "cvss_v4": {
+      "vector_string": null,
+      "score": null
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "yaml-front-parse": {
+      "name": "yaml-front-parse",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1099001,
+          "name": "yaml-front-parse",
+          "dependency": "yaml-front-parse",
+          "title": "Arbitrary code execution when parsing untrusted front matter",
+          "url": "https://github.com/advisories/GHSA-7q2m-9f4x-c8vh",
+          "severity": "critical",
+          "cwe": ["CWE-94"],
+          "cvss": {"score": 9.8, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+          "range": "<2.4.1"
+        }
+      ],
+      "effects": ["md-page-loader"],
+      "range": "<2.4.1",
+      "nodes": ["node_modules/yaml-front-parse"],
+      "fixAvailable": true
+    },
+    "md-page-loader": {
+      "name": "md-page-loader",
+      "severity": "critical",
+      "isDirect": true,
+      "via": ["yaml-front-parse"],
+      "effects": [],
+      "range": "1.0.0 - 1.6.2",
+      "nodes": ["node_modules/md-page-loader"],
+      "fixAvailable": true
+    },
+    "url-pattern-match": {
+      "name": "url-pattern-match",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1099002,
+          "name": "url-pattern-match",
+          "dependency": "url-pattern-match",
+          "title": "Regular expression denial of service in route patterns",
+          "url": "https://github.com/advisories/GHSA-p5w3-hx6r-2j9g",
+          "severity": "high",
+          "cwe": ["CWE-1333"],
+          "cvss": {"score": 7.5, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"},
+          "range": "<3.0.4"
+        }
+      ],
+      "effects": [],
+      "range": "<3.0.4",
+      "nodes": ["node_modules/url-pattern-match"],
+      "fixAvailable": true
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {"info": 0, "low": 0, "moderate": 0, "high": 1, "critical": 2, "total": 3},
+    "dependencies": {"prod": 120, "dev": 210, "optional": 12, "peer": 4, "peerOptional": 0, "total": 345}
+  }
+}

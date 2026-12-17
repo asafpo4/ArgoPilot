@@ -1,0 +1,35 @@
+{
+  "ghsa_id": "GHSA-c6pv-3h8q-w52f",
+  "cve_id": "CVE-2026-480139",
+  "url": "https://api.github.com/advisories/GHSA-c6pv-3h8q-w52f",
+  "html_url": "https://github.com/advisories/GHSA-c6pv-3h8q-w52f",
+  "summary": "Starlette: path traversal in StaticFiles when the directory is a symlink",
+  "type": "reviewed",
+  "severity": "high",
+  "identifiers": [
+    {
+      "value": "GHSA-c6pv-3h8q-w52f",
+      "type": "GHSA"
+    },
+    {
+      "value": "CVE-2026-480139",
+      "type": "CVE"
+    }
+  ],
+  "published_at": "2026-10-02T14:11:05Z",
+  "updated_at": "2026-11-20T08:30:41Z",
+  "cvss": {
+    "vector_string": null,
+    "score": 0.0
+  },
+  "cvss_severities": {
+    "cvss_v3": {
+      "vector_string": null,
+      "score": 0.0
+    },
+    "cvss_v4": {
+      "vector_string": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "score": 9.3
+    }
+  }
+}

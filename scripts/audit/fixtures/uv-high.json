@@ -1,0 +1,72 @@
+{
+  "schema": {
+    "version": "preview"
+  },
+  "summary": {
+    "audited_packages": 42,
+    "vulnerabilities": 3,
+    "adverse_statuses": 0
+  },
+  "vulnerabilities": [
+    {
+      "dependency": {
+        "name": "sqlalchemy",
+        "version": "2.1.8"
+      },
+      "id": "GHSA-wj7m-5qx2-g8fr",
+      "display_id": "GHSA-wj7m-5qx2-g8fr",
+      "aliases": [
+        "CVE-2026-480142",
+        "PYSEC-2026-4421"
+      ],
+      "summary": "SQLAlchemy: denial of service through deeply nested JSON path expressions",
+      "description": "SQLAlchemy: denial of service through deeply nested JSON path expressions.\n\n### Patches\nFixed in 2.1.9.",
+      "link": "https://github.com/advisories/GHSA-wj7m-5qx2-g8fr",
+      "fix_versions": [
+        "2.1.9"
+      ],
+      "published": "2026-10-02T14:11:05Z",
+      "modified": "2026-11-20T08:30:41Z"
+    },
+    {
+      "dependency": {
+        "name": "sqlalchemy",
+        "version": "2.1.8"
+      },
+      "id": "PYSEC-2026-4421",
+      "display_id": "PYSEC-2026-4421",
+      "aliases": [
+        "CVE-2026-480142",
+        "GHSA-wj7m-5qx2-g8fr"
+      ],
+      "summary": "SQLAlchemy: denial of service through deeply nested JSON path expressions",
+      "description": "SQLAlchemy: denial of service through deeply nested JSON path expressions.\n\n### Patches\nFixed in 2.1.9.",
+      "link": "https://github.com/advisories/GHSA-wj7m-5qx2-g8fr",
+      "fix_versions": [
+        "2.1.9"
+      ],
+      "published": "2026-10-02T14:11:05Z",
+      "modified": "2026-11-20T08:30:41Z"
+    },
+    {
+      "dependency": {
+        "name": "psycopg",
+        "version": "3.3.8"
+      },
+      "id": "GHSA-pf3h-vx9c-26mq",
+      "display_id": "GHSA-pf3h-vx9c-26mq",
+      "aliases": [
+        "CVE-2026-480155"
+      ],
+      "summary": "psycopg: connection string parameters written to the debug log",
+      "description": "psycopg: connection string parameters written to the debug log.\n\n### Patches\nFixed in 3.3.9.",
+      "link": "https://github.com/advisories/GHSA-pf3h-vx9c-26mq",
+      "fix_versions": [
+        "3.3.9"
+      ],
+      "published": "2026-10-02T14:11:05Z",
+      "modified": "2026-11-20T08:30:41Z"
+    }
+  ],
+  "adverse_statuses": []
+}
