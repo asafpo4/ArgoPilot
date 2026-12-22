@@ -1,10 +1,10 @@
-import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, field_validator
 
 import db
+import repository
 from db import IntegrityViolation, get_db
 from validation import (
     Latitude,
@@ -18,14 +18,14 @@ from validation import (
 
 router = APIRouter(prefix="/v1")
 
-# The plot columns, in the order the API returns them. Both routes select these, never SELECT *.
-PLOT_COLUMN_NAMES = (
-    "id", "farm_id", "name", "area_m2", "crop_id", "planting_date", "soil_id",
-    "row_spacing_m", "emitter_spacing_m", "emitter_id", "lat", "lon",
-)
-PLOT_COLUMNS = ", ".join(PLOT_COLUMN_NAMES)
-
 DUPLICATE_NAME_DETAIL = "Plot name already exists in this farm"
+
+REFERENCE_ERRORS = {
+    "farm": (404, "Farm not found"),
+    "crop": (422, "Unknown crop"),
+    "soil": (422, "Unknown soil"),
+    "emitter": (422, "Unknown emitter"),
+}
 
 
 class PlotCreate(BaseModel):
@@ -66,16 +66,10 @@ class PlotUpdate(BaseModel):
 def check_references(
     conn: db.Connection, farm_id: str, crop_id: str, soil_id: str, emitter_id: str
 ) -> None:
-    # Checked in this order: farm first, then the three catalogue ids.
-    checks = [
-        ("SELECT 1 FROM farms WHERE id = :id", farm_id, 404, "Farm not found"),
-        ("SELECT 1 FROM crops WHERE id = :id", crop_id, 422, "Unknown crop"),
-        ("SELECT 1 FROM soils WHERE id = :id", soil_id, 422, "Unknown soil"),
-        ("SELECT 1 FROM emitters WHERE id = :id", emitter_id, 422, "Unknown emitter"),
-    ]
-    for sql, value, status, detail in checks:
-        if conn.execute(sql, {"id": value}).fetchone() is None:
-            raise HTTPException(status_code=status, detail=detail)
+    missing = repository.missing_reference(conn, farm_id, crop_id, soil_id, emitter_id)
+    if missing is not None:
+        status, detail = REFERENCE_ERRORS[missing]
+        raise HTTPException(status_code=status, detail=detail)
 
 
 @router.get("/plots")
@@ -84,54 +78,28 @@ def list_plots(
 ) -> list[dict[str, str | float]]:
     if farm_id is not None and contains_nul(farm_id):
         return []
-    if farm_id is None:
-        rows = conn.execute(f"SELECT {PLOT_COLUMNS} FROM plots ORDER BY id").fetchall()
-    else:
-        rows = conn.execute(
-            f"SELECT {PLOT_COLUMNS} FROM plots WHERE farm_id = :farm_id ORDER BY id", {"farm_id": farm_id}
-        ).fetchall()
-    return [dict(row) for row in rows]
+    return repository.list_plots(conn, farm_id)
 
 
 @router.get("/plots/{plot_id}")
 def get_plot(plot_id: str, conn: Annotated[db.Connection, Depends(get_db)]) -> dict[str, str | float]:
     if contains_nul(plot_id):
         raise HTTPException(status_code=404, detail="Plot not found")
-    row = conn.execute(f"SELECT {PLOT_COLUMNS} FROM plots WHERE id = :id", {"id": plot_id}).fetchone()
+    row = repository.get_plot(conn, plot_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Plot not found")
-    return dict(row)
+    return row
 
 
 @router.post("/plots", status_code=201)
 def create_plot(body: PlotCreate, conn: Annotated[db.Connection, Depends(get_db)]) -> dict[str, str | float]:
     check_references(conn, body.farm_id, body.crop_id, body.soil_id, body.emitter_id)
-    plot_id = str(uuid.uuid4())
-    placeholders = ", ".join(f":{name}" for name in PLOT_COLUMN_NAMES)
     try:
-        conn.execute(
-            f"INSERT INTO plots ({PLOT_COLUMNS}) VALUES ({placeholders})",
-            {
-                "id": plot_id,
-                "farm_id": body.farm_id,
-                "name": body.name,
-                "area_m2": body.area_m2,
-                "crop_id": body.crop_id,
-                "planting_date": body.planting_date,
-                "soil_id": body.soil_id,
-                "row_spacing_m": body.row_spacing_m,
-                "emitter_spacing_m": body.emitter_spacing_m,
-                "emitter_id": body.emitter_id,
-                "lat": body.lat,
-                "lon": body.lon,
-            },
-        )
-        conn.commit()
+        return repository.create_plot(conn, body.model_dump())
     except IntegrityViolation:
         # The write failed. Check the references again, in case one was removed after the first check.
         check_references(conn, body.farm_id, body.crop_id, body.soil_id, body.emitter_id)
         raise HTTPException(status_code=409, detail=DUPLICATE_NAME_DETAIL) from None
-    return {"id": plot_id, **body.model_dump()}
 
 
 @router.patch("/plots/{plot_id}")
@@ -140,27 +108,20 @@ def update_plot(
 ) -> dict[str, str | float]:
     if contains_nul(plot_id):
         raise HTTPException(status_code=404, detail="Plot not found")
-    row = conn.execute(f"SELECT {PLOT_COLUMNS} FROM plots WHERE id = :id", {"id": plot_id}).fetchone()
+    row = repository.get_plot(conn, plot_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Plot not found")
     changes = body.model_dump(exclude_unset=True)
     if not changes:
-        return dict(row)
-    merged = {**dict(row), **changes}
+        return row
+    merged = {**row, **changes}
     check_references(conn, merged["farm_id"], merged["crop_id"], merged["soil_id"], merged["emitter_id"])
     try:
-        cursor = conn.execute(
-            "UPDATE plots SET farm_id = :farm_id, name = :name, area_m2 = :area_m2, "
-            "crop_id = :crop_id, planting_date = :planting_date, soil_id = :soil_id, "
-            "row_spacing_m = :row_spacing_m, emitter_spacing_m = :emitter_spacing_m, "
-            "emitter_id = :emitter_id, lat = :lat, lon = :lon WHERE id = :id",
-            {name: merged[name] for name in PLOT_COLUMN_NAMES if name != "id"} | {"id": plot_id},
-        )
-        conn.commit()
+        found = repository.update_plot(conn, plot_id, merged)
     except IntegrityViolation:
         check_references(conn, merged["farm_id"], merged["crop_id"], merged["soil_id"], merged["emitter_id"])
         raise HTTPException(status_code=409, detail=DUPLICATE_NAME_DETAIL) from None
-    if cursor.rowcount == 0:
+    if not found:
         raise HTTPException(status_code=404, detail="Plot not found")
     return merged
 
@@ -169,8 +130,6 @@ def update_plot(
 def delete_plot(plot_id: str, conn: Annotated[db.Connection, Depends(get_db)]) -> Response:
     if contains_nul(plot_id):
         raise HTTPException(status_code=404, detail="Plot not found")
-    cursor = conn.execute("DELETE FROM plots WHERE id = :id", {"id": plot_id})
-    conn.commit()
-    if cursor.rowcount == 0:
+    if not repository.delete_plot(conn, plot_id):
         raise HTTPException(status_code=404, detail="Plot not found")
     return Response(status_code=204)
