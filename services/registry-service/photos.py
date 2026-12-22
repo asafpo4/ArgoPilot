@@ -8,6 +8,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 
 import db
+import repository
 from db import get_db
 from validation import contains_nul
 
@@ -18,35 +19,15 @@ router = APIRouter(prefix="/v1")
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
-# One row per plot. A plot that is deleted takes its row with it (ON DELETE CASCADE).
-# IF NOT EXISTS: the table is made on first use, also in a database that was seeded before photos existed.
-CREATE_PHOTO_TABLE = (
-    "CREATE TABLE IF NOT EXISTS plot_photos ("
-    "plot_id TEXT PRIMARY KEY REFERENCES plots(id) ON DELETE CASCADE, "
-    "s3_key TEXT NOT NULL, "
-    "content_type TEXT NOT NULL)"
-)
-
-# A second upload for the same plot replaces the row.
-SAVE_PHOTO = (
-    "INSERT INTO plot_photos (plot_id, s3_key, content_type) VALUES (:plot_id, :s3_key, :content_type) "
-    "ON CONFLICT (plot_id) DO UPDATE SET s3_key = excluded.s3_key, content_type = excluded.content_type"
-)
-
-
-def ensure_photo_table(conn: db.Connection) -> None:
-    conn.execute(CREATE_PHOTO_TABLE)
-    conn.commit()
-
 
 def find_farm_id(conn: db.Connection, plot_id: str) -> str:
     """The plot's current farm_id. 404 if the plot does not exist."""
     if contains_nul(plot_id):
         raise HTTPException(status_code=404, detail="Plot not found")
-    row = conn.execute("SELECT farm_id FROM plots WHERE id = :id", {"id": plot_id}).fetchone()
-    if row is None:
+    farm_id = repository.get_plot_farm_id(conn, plot_id)
+    if farm_id is None:
         raise HTTPException(status_code=404, detail="Plot not found")
-    return row["farm_id"]
+    return farm_id
 
 
 def s3_client(request: Request) -> Any:
@@ -67,7 +48,7 @@ def upload_photo(
     request: Request,
     conn: Annotated[db.Connection, Depends(get_db)],
 ) -> dict[str, str]:
-    ensure_photo_table(conn)
+    repository.ensure_photo_table(conn)
     farm_id = find_farm_id(conn, plot_id)
 
     # Checked before S3 is called. One byte over the limit is enough to know the file is too big.
@@ -92,8 +73,7 @@ def upload_photo(
         error = storage_unavailable(exc)
     else:
         # Saved only after S3 accepted the bytes, so a failed upload leaves the stored key as it was.
-        conn.execute(SAVE_PHOTO, {"plot_id": plot_id, "s3_key": key, "content_type": content_type})
-        conn.commit()
+        repository.save_photo(conn, plot_id, key, content_type)
         return {"plot_id": plot_id, "key": key, "content_type": content_type}
     raise error  # Outside the handler, so the boto3 error is not kept in __context__.
 
@@ -104,11 +84,9 @@ def download_photo(
     request: Request,
     conn: Annotated[db.Connection, Depends(get_db)],
 ) -> Response:
-    ensure_photo_table(conn)
+    repository.ensure_photo_table(conn)
     find_farm_id(conn, plot_id)
-    row = conn.execute(
-        "SELECT s3_key, content_type FROM plot_photos WHERE plot_id = :id", {"id": plot_id}
-    ).fetchone()
+    row = repository.get_photo(conn, plot_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Plot has no photo")
 
